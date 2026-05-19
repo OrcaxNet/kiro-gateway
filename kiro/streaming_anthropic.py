@@ -49,6 +49,7 @@ from kiro.streaming_core import (
 )
 from kiro.tokenizer import count_tokens, estimate_request_tokens
 from kiro.parsers import parse_bracket_tool_calls, deduplicate_tool_calls
+from kiro.converters_core import resolve_tool_name
 from kiro.config import FIRST_TOKEN_TIMEOUT, FIRST_TOKEN_MAX_RETRIES, FAKE_REASONING_HANDLING
 
 if TYPE_CHECKING:
@@ -345,6 +346,14 @@ async def stream_kiro_to_anthropic(
                 tool = event.tool_use
                 tool_id = tool.get("id") or f"toolu_{uuid.uuid4().hex[:24]}"
                 tool_name = tool.get("function", {}).get("name", "") or tool.get("name", "")
+                if tool_name:
+                    original_name = resolve_tool_name(tool_name)
+                    if original_name != tool_name:
+                        tool_name = original_name
+                        if tool.get("function") and "name" in tool["function"]:
+                            tool["function"]["name"] = original_name
+                        if "name" in tool:
+                            tool["name"] = original_name
                 tool_input = tool.get("function", {}).get("arguments", {}) or tool.get("input", {})
                 
                 # ==============================================================================
@@ -549,7 +558,7 @@ async def stream_kiro_to_anthropic(
             
             for tc in bracket_tool_calls:
                 tool_id = tc.get("id") or f"toolu_{uuid.uuid4().hex[:24]}"
-                tool_name = tc.get("function", {}).get("name", "")
+                tool_name = resolve_tool_name(tc.get("function", {}).get("name", ""))
                 tool_input = tc.get("function", {}).get("arguments", {})
                 
                 if isinstance(tool_input, str):
@@ -787,9 +796,9 @@ async def collect_anthropic_response(
     # Add tool use blocks
     for tc in result.tool_calls:
         tool_id = tc.get("id") or f"toolu_{uuid.uuid4().hex[:24]}"
-        tool_name = tc.get("function", {}).get("name", "") or tc.get("name", "")
+        tool_name = resolve_tool_name(tc.get("function", {}).get("name", "") or tc.get("name", ""))
         tool_input = tc.get("function", {}).get("arguments", {}) or tc.get("input", {})
-        
+
         if isinstance(tool_input, str):
             try:
                 tool_input = json.loads(tool_input)

@@ -37,6 +37,7 @@ from fastapi import HTTPException
 from loguru import logger
 
 from kiro.parsers import parse_bracket_tool_calls, deduplicate_tool_calls
+from kiro.converters_core import resolve_tool_name
 from kiro.utils import generate_completion_id
 from kiro.config import (
     FIRST_TOKEN_TIMEOUT,
@@ -191,11 +192,20 @@ async def stream_kiro_to_openai_internal(
                 tool_name = ""
                 if tool:
                     tool_name = (tool.get("function") or {}).get("name", "") or tool.get("name", "")
-                
+                    if tool_name:
+                        original_name = resolve_tool_name(tool_name)
+                        if original_name != tool_name:
+                            tool_name = original_name
+                            # Mutate the dict so downstream code sees the resolved name
+                            if tool.get("function") and "name" in tool["function"]:
+                                tool["function"]["name"] = original_name
+                            if "name" in tool:
+                                tool["name"] = original_name
+
                 # ==============================================================================
                 # WebSearch Support - Path B: MCP Tool Emulation (Streaming Interception)
                 # ==============================================================================
-                
+
                 # INTERCEPT web_search tool calls (Path B - MCP emulation)
                 if tool_name == "web_search":
                     from kiro.mcp_tools import call_kiro_mcp_api, generate_search_summary
@@ -333,9 +343,9 @@ async def stream_kiro_to_openai_internal(
                 # Extract function with None protection
                 func = tc.get("function") or {}
                 # Use "or" for protection against explicit None in values
-                tool_name = func.get("name") or ""
+                tool_name = resolve_tool_name(func.get("name") or "")
                 tool_args = func.get("arguments") or "{}"
-                
+
                 logger.debug(f"Tool call [{idx}] '{tool_name}': id={tc.get('id')}, args_length={len(tool_args)}")
                 
                 indexed_tc = {
