@@ -1,45 +1,49 @@
 # Kiro Gateway - Docker Image
-# Optimized single-stage build
+# Uses uv for fast, reproducible builds
 
-FROM python:3.10-slim
+FROM python:3.12-slim
+
+# Install uv
+COPY --from=ghcr.io/astral-sh/uv:0.11.13 /uv /usr/local/bin/uv
 
 # Set environment variables
-ENV PYTHONUNBUFFERED=1 \
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
+    UV_CACHE_DIR=/app/.uv-cache \
+    UV_NO_CACHE=1
 
 # Create non-root user for security
-RUN groupadd -r kiro && useradd -r -g kiro kiro
+RUN groupadd -r kiro && useradd -r -g kiro -d /home/kiro kiro && mkdir -p /home/kiro && chown kiro:kiro /home/kiro
 
-# Set working directory and give ownership to kiro user
 WORKDIR /app
 RUN chown kiro:kiro /app
 
-# Install dependencies first (better layer caching)
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Copy dependency files first (better layer caching)
+COPY --chown=kiro:kiro pyproject.toml uv.lock ./
 
-# Copy application code
-COPY --chown=kiro:kiro . .
-
-# Remove runtime files that should not be in image
-# (in case they were copied from build context or cache)
-RUN rm -f credentials.json state.json
-
-# Create directory for debug logs with proper permissions
-RUN mkdir -p debug_logs && chown -R kiro:kiro debug_logs
-
-# Switch to non-root user
+# Switch to non-root user before installing deps
 USER kiro
 
-# Expose port
+# Install dependencies (runs as kiro, all cache/venv files owned by kiro)
+RUN uv sync --frozen --no-dev --no-install-project
+
+# Copy application code and config files
+COPY --chown=kiro:kiro . .
+
+# Install the project itself
+RUN uv sync --frozen --no-dev
+
+# Remove runtime files that should not be in image
+RUN rm -f credentials.json state.json
+
+# Create directory for debug logs
+RUN mkdir -p debug_logs
+
 EXPOSE 8000
 
-# Health check
-# Using httpx (our main HTTP library) instead of requests
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD python -c "import httpx; httpx.get('http://localhost:8000/health', timeout=5)"
 
-# Run the application
-CMD ["python", "main.py"]
+CMD ["uv", "run", "python", "main.py"]

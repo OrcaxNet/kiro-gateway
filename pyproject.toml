@@ -1,0 +1,46 @@
+[project]
+name = "kiro-gateway"
+version = "2.4-dev.10"
+description = "Kiro API proxy gateway — OpenAI/Anthropic-compatible interface for Kiro models"
+readme = "README.md"
+license = { text = "AGPL-3.0" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Jwadow" },
+]
+keywords = ["kiro", "amazon-q", "codewhisperer", "openai", "anthropic", "gateway", "proxy"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "License :: OSI Approved :: GNU Affero General Public License v3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+
+dependencies = [
+    "fastapi>=0.100",
+    "uvicorn[standard]>=0.15",
+    "httpx>=0.25",
+    "loguru>=0.7",
+    "python-dotenv>=1.0",
+    "tiktoken>=0.5",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "hypothesis>=6.100",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "hypothesis>=6.100",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
